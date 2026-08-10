@@ -120,8 +120,12 @@ const TIMID_CORNER = { x: 1, y: 29 }; // esquina inferior-izquierda
 const PEN_INTERIOR = { x1: 13, x2: 14, y1: 13, y2: 15 };
 
 // Celda dentro de la pen (incluye la fila de la puerta): obliga a salir.
+function insidePenCell( x, y ) {
+  return x >= 13 && x <= 14 && y >= 12 && y <= 15;
+}
+
 function insidePen( g ) {
-  return g.x >= 13 && g.x <= 14 && g.y >= 12 && g.y <= 15;
+  return insidePenCell( g.x, g.y );
 }
 
 function clampTarget( x, y, grid ) {
@@ -196,7 +200,11 @@ function decideDirection( game, g, target, isAllowed ) {
 }
 
 function decideGhost( game, g ) {
-  decideDirection( game, g, ghostTarget( game, g ), () => true );
+  // No-reentrada: un liberado fuera de la pen excluye los destinos dentro de
+  // ella (el pen es una isla; siempre queda una opcion no-pen).
+  const isAllowed = ( x, y ) =>
+    !( g.released && !insidePen( g ) && insidePenCell( x, y ) );
+  decideDirection( game, g, ghostTarget( game, g ), isAllowed );
 }
 
 // Celda aleatoria dentro del area interior de la pen.
