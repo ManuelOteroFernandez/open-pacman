@@ -1,6 +1,6 @@
 # SPEC 03 — Bolitas de poder y modo aterrado
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 02
 > **Fecha:** 2026-08-10
 > **Objetivo:** Añadir 8 bolitas de poder que activan un modo aterrado de 6 s en el que los fantasmas huyen, pueden ser comidos y reaparecen en la pen tras un retraso.
@@ -9,7 +9,7 @@
 
 **In:**
 
-- 8 bolitas de poder: las 4 esquinas clásicas `(1,3)`, `(26,3)`, `(1,23)`, `(26,23)` + 4 simétricas en los corredores exteriores `(1,5)`, `(26,5)`, `(1,29)`, `(26,29)`.
+- 8 bolitas de poder: 4 en las filas superiores `(1,1)`, `(26,1)`, `(1,8)`, `(26,8)` + 4 simétricas en `(1,23)`, `(26,23)`, `(1,29)`, `(26,29)`.
 - Nueva celda en el laberinto: `o` → valor `4` en `maze.js`, más grande que un dot y parpadeante en `render.js`.
 - Comer una bolita suma 50 puntos, cuenta para `dotsRemaining` y activa el aterrado.
 - Modo aterrado de 6 s: los fantasmas se vuelven azules, huyen de Pacman y van más lento (velocidad fija 0.07).
@@ -77,7 +77,7 @@ Convenciones:
 ## Acceptance criteria
 
 - [ ] El juego carga sin errores en la consola.
-- [ ] Se ven 8 bolitas de poder en `(1,3)`, `(26,3)`, `(1,23)`, `(26,23)`, `(1,5)`, `(26,5)`, `(1,29)`, `(26,29)`, más grandes que los dots y parpadeando.
+- [ ] Se ven 8 bolitas de poder en `(1,1)`, `(26,1)`, `(1,8)`, `(26,8)`, `(1,23)`, `(26,23)`, `(1,29)`, `(26,29)`, más grandes que los dots y parpadeando.
 - [ ] Comer una bolita suma 50 puntos y la elimina del grid.
 - [ ] Al comer una bolita, todos los fantasmas fuera de la pen se vuelven azules y huyen de Pacman durante ~6 s.
 - [ ] Durante el aterrado los fantasmas van más lentos que en modo normal.
@@ -93,7 +93,7 @@ Convenciones:
 
 ## Decisions
 
-- **Sí:** 8 bolitas (4 clásicas + 4 simétricas en los corredores exteriores). El original solo tiene 4; el usuario pidió ≥8 y se completó con `(1,5)`, `(26,5)`, `(1,29)`, `(26,29)`, todas en celdas-dot existentes.
+- **Sí:** 8 bolitas en `(1,1)`, `(26,1)`, `(1,8)`, `(26,8)`, `(1,23)`, `(26,23)`, `(1,29)`, `(26,29)`, todas en celdas-dot existentes. El original solo tiene 4; el usuario pidió ≥8. La ubicación final (filas 1 y 8 en vez de las 3 y 5 iniciales del borrador) la fijó el commit `[FIX] Power up location`.
 - **Sí:** aterrado de 6 s con parpadeo los últimos 2 s. Fiel al clásico y avisa del fin.
 - **Sí:** reaparición en 3 s + re-salida con `releaseDelay` propio cronometrado desde la reaparición (`releaseAt`). Respeta el escalonamiento del SPEC 01.
 - **Sí:** racha clásica 200/400/800/1600. Con 4 fantasmas por aterrado, el índice queda acotado.
