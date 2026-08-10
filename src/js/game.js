@@ -15,6 +15,8 @@ const POWER_SCORE = 50;     // puntos por bolita de poder
 const FRIGHTENED_TIME = 6;     // segundos de aterrado
 const FRIGHTENED_BLINK = 2;    // segundos finales de parpadeo
 const FRIGHTENED_SPEED = 0.07; // velocidad fija de los aterrados
+const EATEN_RESPAWN_TIME = 3;  // segundos hasta reaparecer en la pen
+const EATEN_SCORES = [ 200, 400, 800, 1600 ];
 
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
@@ -344,15 +346,24 @@ function update( game ) {
   game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 
   for ( const g of game.ghosts ) {
-    if ( collides( game.pacman, g ) ) {
-      game.lives--;
-      if ( game.lives <= 0 ) {
-        game.state = 'lost';
-        return;
-      }
-      resetPositions( game );
-      break;
+    if ( !collides( game.pacman, g ) ) continue;
+    if ( g.mode === 'frightened' ) {
+      // Comer un aterrado: racha clásica doblada y desaparece.
+      game.eatCombo++;
+      game.score += EATEN_SCORES[ Math.min( game.eatCombo - 1, EATEN_SCORES.length - 1 ) ];
+      g.mode = 'eaten';
+      g.eatenTimer = EATEN_RESPAWN_TIME;
+      continue;
     }
+    if ( g.mode === 'eaten' ) continue;
+    // Normal: perder una vida y reset clasico.
+    game.lives--;
+    if ( game.lives <= 0 ) {
+      game.state = 'lost';
+      return;
+    }
+    resetPositions( game );
+    break;
   }
 
   if ( game.dotsRemaining <= 0 ) game.state = 'won';
