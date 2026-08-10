@@ -200,10 +200,18 @@ function decideDirection( game, g, target, isAllowed ) {
 }
 
 function decideGhost( game, g ) {
-  // No-reentrada: un liberado fuera de la pen excluye los destinos dentro de
-  // ella (el pen es una isla; siempre queda una opcion no-pen).
-  const isAllowed = ( x, y ) =>
-    !( g.released && !insidePen( g ) && insidePenCell( x, y ) );
+  let isAllowed;
+  if ( insidePen( g ) ) {
+    // Dentro de la pen: solo destinos dentro de ella o la celda sobre la
+    // puerta (PEN_EXIT). Asi un liberado siempre sale por la puerta (13,11)
+    // aunque deambulara lejos de ella al liberarse.
+    isAllowed = ( x, y ) =>
+      insidePenCell( x, y ) || ( x === PEN_EXIT.x && y === PEN_EXIT.y );
+  } else {
+    // No-reentrada: un liberado fuera de la pen excluye los destinos dentro de
+    // ella (el pen es una isla; siempre queda una opcion no-pen).
+    isAllowed = ( x, y ) => !( g.released && insidePenCell( x, y ) );
+  }
   decideDirection( game, g, ghostTarget( game, g ), isAllowed );
 }
 
