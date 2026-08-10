@@ -1,6 +1,6 @@
 # SPEC 02 — Fantasmas deambulan en la pen y no vuelven a entrar
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01
 > **Fecha:** 2026-08-10
 > **Objetivo:** Hacer que los fantasmas no liberados se muevan por el interior de la pen hasta su turno de salida y garantizar que, una vez fuera, un fantasma liberado no vuelve a entrar durante la partida.
