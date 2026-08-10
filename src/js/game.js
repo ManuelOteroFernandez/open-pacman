@@ -11,6 +11,12 @@ const DIRS = {
 const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
+const POWER_SCORE = 50;     // puntos por bolita de poder
+const FRIGHTENED_TIME = 6;     // segundos de aterrado
+const FRIGHTENED_BLINK = 2;    // segundos finales de parpadeo
+const FRIGHTENED_SPEED = 0.07; // velocidad fija de los aterrados
+const EATEN_RESPAWN_TIME = 3;  // segundos hasta reaparecer en la pen
+const EATEN_SCORES = [ 200, 400, 800, 1600 ];
 
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
@@ -20,13 +26,15 @@ function createGame() {
   grid[ PACMAN_START.y ][ PACMAN_START.x ] = 0;
 
   let dots = 0;
-  for ( const row of grid ) for ( const v of row ) if ( v === 2 ) dots++;
+  for ( const row of grid ) for ( const v of row ) if ( v === 2 || v === 4 ) dots++;
 
   return {
     state: 'start',
     score: 0,
     lives: 3,
     dotsRemaining: dots,
+    frightenedTimer: 0, // > 0 => modo aterrado activo
+    eatCombo: 0,        // fantasmas comidos en la racha actual
     time: 0,
     grid,
     pacman: {
@@ -42,8 +50,11 @@ function createGame() {
       dir: 'up',
       speed: g.speed,
       kind: g.kind,
+      mode: 'normal', // 'normal' | 'frightened' | 'eaten'
+      eatenTimer: 0,  // cuenta atras mientras mode === 'eaten'
       released: false,
       releaseDelay: g.releaseDelay,
+      releaseAt: g.releaseDelay, // game.time en que sale de la pen
       penTarget: null, // celda-destino dentro de la pen mientras deambula
     } ) ),
   };
@@ -102,6 +113,17 @@ function movePacman( game ) {
       grid[ p.y ][ p.x ] = 0;
       game.score += 10;
       game.dotsRemaining--;
+    }
+    // Comer bolita de poder.
+    if ( grid[ p.y ][ p.x ] === 4 ) {
+      grid[ p.y ][ p.x ] = 0;
+      game.score += POWER_SCORE;
+      game.dotsRemaining--;
+      game.frightenedTimer = FRIGHTENED_TIME;
+      game.eatCombo = 0;
+      game.ghosts.forEach( ( g ) => {
+        if ( g.mode === 'normal' ) g.mode = 'frightened';
+      } );
     }
     // Si no puede seguir, se detiene en la celda.
     if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
@@ -200,6 +222,13 @@ function decideDirection( game, g, target, isAllowed ) {
 }
 
 function decideGhost( game, g ) {
+  let target = ghostTarget( game, g );
+  if ( g.mode === 'frightened' && !insidePen( g ) ) {
+    // Huir: minimizar distancia al punto espejo de Pacman.
+    const p = game.pacman;
+    target = { x: 27 - Math.round( p.x ), y: 30 - Math.round( p.y ) };
+  }
+
   let isAllowed;
   if ( insidePen( g ) ) {
     // Dentro de la pen: solo destinos dentro de ella o la celda sobre la
@@ -212,7 +241,7 @@ function decideGhost( game, g ) {
     // ella (el pen es una isla; siempre queda una opcion no-pen).
     isAllowed = ( x, y ) => !( g.released && insidePenCell( x, y ) );
   }
-  decideDirection( game, g, ghostTarget( game, g ), isAllowed );
+  decideDirection( game, g, target, isAllowed );
 }
 
 // Celda aleatoria dentro del area interior de la pen.
@@ -229,10 +258,11 @@ function advance( game, g ) {
   const grid = game.grid;
   const width = grid[ 0 ].length;
   const d = DIRS[ g.dir ];
-  g.x += d.x * g.speed;
-  g.y += d.y * g.speed;
-  if ( d.x !== 0 && Math.abs( g.x - Math.round( g.x ) ) <= g.speed / 2 ) g.x = Math.round( g.x );
-  if ( d.y !== 0 && Math.abs( g.y - Math.round( g.y ) ) <= g.speed / 2 ) g.y = Math.round( g.y );
+  const speed = g.mode === 'frightened' ? FRIGHTENED_SPEED : g.speed;
+  g.x += d.x * speed;
+  g.y += d.y * speed;
+  if ( d.x !== 0 && Math.abs( g.x - Math.round( g.x ) ) <= speed / 2 ) g.x = Math.round( g.x );
+  if ( d.y !== 0 && Math.abs( g.y - Math.round( g.y ) ) <= speed / 2 ) g.y = Math.round( g.y );
   wrapTunnel( g, width );
 }
 
@@ -261,12 +291,29 @@ function wanderInPen( game, g ) {
   advance( game, g );
 }
 
-function moveGhost( game, g ) {
+function moveGhost( game, g, i ) {
   const grid = game.grid;
+
+  // Un fantasma comido no se mueve: cuenta atras hasta reaparecer en la pen.
+  if ( g.mode === 'eaten' ) {
+    g.eatenTimer -= 1 / 60;
+    if ( g.eatenTimer <= 0 ) {
+      g.x = GHOST_STARTS[ i ].x;
+      g.y = GHOST_STARTS[ i ].y;
+      g.dir = 'up';
+      g.mode = 'normal';
+      g.eatenTimer = 0;
+      g.released = false;
+      g.penTarget = null;
+      // La re-salida se cronometra desde la reaparicion.
+      g.releaseAt = game.time + g.releaseDelay;
+    }
+    return;
+  }
 
   // Liberacion escalonada: mientras no se libera, deambula por la pen.
   if ( !g.released ) {
-    if ( game.time >= g.releaseDelay ) g.released = true;
+    if ( game.time >= g.releaseAt ) g.released = true;
     else {
       wanderInPen( game, g );
       return;
@@ -290,11 +337,16 @@ function resetPositions( game ) {
   p.dir = 'left';
   p.nextDir = null;
   game.time = 0;
+  game.frightenedTimer = 0;
+  game.eatCombo = 0;
   game.ghosts.forEach( ( g, i ) => {
     g.x = GHOST_STARTS[ i ].x;
     g.y = GHOST_STARTS[ i ].y;
     g.dir = 'up';
+    g.mode = 'normal';
+    g.eatenTimer = 0;
     g.released = false;
+    g.releaseAt = g.releaseDelay;
     g.penTarget = null;
   } );
 }
@@ -305,19 +357,37 @@ function collides( a, b ) {
 
 function update( game ) {
   game.time += 1 / 60;
+  if ( game.frightenedTimer > 0 ) {
+    game.frightenedTimer -= 1 / 60;
+    if ( game.frightenedTimer <= 0 ) {
+      game.frightenedTimer = 0;
+      game.ghosts.forEach( ( g ) => {
+        if ( g.mode === 'frightened' ) g.mode = 'normal';
+      } );
+    }
+  }
   movePacman( game );
-  game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
+  game.ghosts.forEach( ( g, i ) => moveGhost( game, g, i ) );
 
   for ( const g of game.ghosts ) {
-    if ( collides( game.pacman, g ) ) {
-      game.lives--;
-      if ( game.lives <= 0 ) {
-        game.state = 'lost';
-        return;
-      }
-      resetPositions( game );
-      break;
+    if ( !collides( game.pacman, g ) ) continue;
+    if ( g.mode === 'frightened' ) {
+      // Comer un aterrado: racha clásica doblada y desaparece.
+      game.eatCombo++;
+      game.score += EATEN_SCORES[ Math.min( game.eatCombo - 1, EATEN_SCORES.length - 1 ) ];
+      g.mode = 'eaten';
+      g.eatenTimer = EATEN_RESPAWN_TIME;
+      continue;
     }
+    if ( g.mode === 'eaten' ) continue;
+    // Normal: perder una vida y reset clasico.
+    game.lives--;
+    if ( game.lives <= 0 ) {
+      game.state = 'lost';
+      return;
+    }
+    resetPositions( game );
+    break;
   }
 
   if ( game.dotsRemaining <= 0 ) game.state = 'won';
