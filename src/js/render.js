@@ -167,6 +167,8 @@ const GHOST_STYLE = {
   fickle: '#00ffff',    // cian = cambiante
   timid: '#ffb852',     // naranja = timido
 };
+const FRIGHTENED_COLOR = '#00d0ff';
+const FRIGHTENED_BLINK_COLOR = '#ffffff';
 
 function draw( ctx, game, frame ) {
   const grid = game.grid;
@@ -181,7 +183,16 @@ function draw( ctx, game, frame ) {
   drawDots( ctx, grid );
   drawPowerPellets( ctx, grid, frame );
   drawPacman( ctx, game.pacman, frame );
-  game.ghosts.forEach( ( g ) => drawGhost( ctx, g, GHOST_STYLE[ g.kind ] || '#ff0000' ) );
+  game.ghosts.forEach( ( g ) => {
+    if ( g.mode === 'eaten' ) return; // un comido no se dibuja
+    let color = GHOST_STYLE[ g.kind ] || '#ff0000';
+    if ( g.mode === 'frightened' ) {
+      // Ultimos 2 s: alterna azul/blanco avisando del fin del aterrado.
+      const blink = game.frightenedTimer < FRIGHTENED_BLINK && frame % 2 === 0;
+      color = blink ? FRIGHTENED_BLINK_COLOR : FRIGHTENED_COLOR;
+    }
+    drawGhost( ctx, g, color );
+  } );
   drawHUD( ctx, game, W );
 }
 
