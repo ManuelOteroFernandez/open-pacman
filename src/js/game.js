@@ -44,6 +44,7 @@ function createGame() {
       kind: g.kind,
       released: false,
       releaseDelay: g.releaseDelay,
+      penTarget: null, // celda-destino dentro de la pen mientras deambula
     } ) ),
   };
 }
@@ -115,6 +116,9 @@ function movePacman( game ) {
 const PEN_EXIT = { x: 13, y: 11 }; // celda justo encima de la puerta de la pen
 const TIMID_CORNER = { x: 1, y: 29 }; // esquina inferior-izquierda
 
+// Area interior de la pen (sin la fila de la puerta): 6 celdas donde deambulan.
+const PEN_INTERIOR = { x1: 13, x2: 14, y1: 13, y2: 15 };
+
 // Celda dentro de la pen (incluye la fila de la puerta): obliga a salir.
 function insidePen( g ) {
   return g.x >= 13 && g.x <= 14 && g.y >= 12 && g.y <= 15;
@@ -161,16 +165,21 @@ function ghostTarget( game, g ) {
   }
 }
 
-function decideGhost( game, g ) {
+// Elige la direccion hacia `target` con la logica voraz: entre las opciones
+// permitidas por `isAllowed` (y que no sea la reversa), la de menor distancia
+// a target. Sin opcion valida (callejon) se permite la reversa.
+function decideDirection( game, g, target, isAllowed ) {
   const grid = game.grid;
 
-  const options = Object.keys( DIRS ).filter(
-    ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost' )
-  );
+  const options = Object.keys( DIRS ).filter( ( dir ) => {
+    if ( dir === OPPOSITE[ g.dir ] ) return false;
+    if ( !canMove( grid, g.x, g.y, dir, 'ghost' ) ) return false;
+    const d = DIRS[ dir ];
+    return isAllowed( g.x + d.x, g.y + d.y );
+  } );
   // Sin salida (callejon): permitir el giro de 180.
   const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
 
-  const target = ghostTarget( game, g );
   let best = choices[ 0 ];
   let bestDist = Infinity;
   for ( const dir of choices ) {
@@ -186,14 +195,66 @@ function decideGhost( game, g ) {
   g.dir = best;
 }
 
-function moveGhost( game, g ) {
+function decideGhost( game, g ) {
+  decideDirection( game, g, ghostTarget( game, g ), () => true );
+}
+
+// Celda aleatoria dentro del area interior de la pen.
+function randomPenCell() {
+  return {
+    x: PEN_INTERIOR.x1 + Math.floor( Math.random() * ( PEN_INTERIOR.x2 - PEN_INTERIOR.x1 + 1 ) ),
+    y: PEN_INTERIOR.y1 + Math.floor( Math.random() * ( PEN_INTERIOR.y2 - PEN_INTERIOR.y1 + 1 ) ),
+  };
+}
+
+// Avanza un paso con la velocidad propia del fantasma y ancla a la frontera de
+// la celda para que vuelva a alinearse (velocidades no divisoras de 1).
+function advance( game, g ) {
   const grid = game.grid;
   const width = grid[ 0 ].length;
+  const d = DIRS[ g.dir ];
+  g.x += d.x * g.speed;
+  g.y += d.y * g.speed;
+  if ( d.x !== 0 && Math.abs( g.x - Math.round( g.x ) ) <= g.speed / 2 ) g.x = Math.round( g.x );
+  if ( d.y !== 0 && Math.abs( g.y - Math.round( g.y ) ) <= g.speed / 2 ) g.y = Math.round( g.y );
+  wrapTunnel( g, width );
+}
 
-  // Liberacion escalonada: quieto en la pen hasta que game.time alcance su delay.
+// Deambular: fantasma no liberado vaga por el interior de la pen hacia una
+// celda-destino aleatoria, confinado a PEN_INTERIOR (nunca pisa la puerta).
+function wanderInPen( game, g ) {
+  const grid = game.grid;
+
+  if ( aligned( g.x ) && aligned( g.y ) ) {
+    g.x = Math.round( g.x );
+    g.y = Math.round( g.y );
+
+    // (a) Asegurar destino: nuevo si es null o ya alcanzado.
+    if ( !g.penTarget || ( g.penTarget.x === g.x && g.penTarget.y === g.y ) ) {
+      g.penTarget = randomPenCell();
+    }
+    // (b) Direccion voraz hacia el destino, restringida al interior de la pen.
+    decideDirection( game, g, g.penTarget, ( x, y ) =>
+      x >= PEN_INTERIOR.x1 && x <= PEN_INTERIOR.x2 &&
+      y >= PEN_INTERIOR.y1 && y <= PEN_INTERIOR.y2
+    );
+    if ( !canMove( grid, g.x, g.y, g.dir, 'ghost' ) ) return;
+  }
+
+  // (c) Avanzar con la velocidad propia del fantasma.
+  advance( game, g );
+}
+
+function moveGhost( game, g ) {
+  const grid = game.grid;
+
+  // Liberacion escalonada: mientras no se libera, deambula por la pen.
   if ( !g.released ) {
     if ( game.time >= g.releaseDelay ) g.released = true;
-    else return;
+    else {
+      wanderInPen( game, g );
+      return;
+    }
   }
 
   if ( aligned( g.x ) && aligned( g.y ) ) {
@@ -203,17 +264,7 @@ function moveGhost( game, g ) {
     if ( !canMove( grid, g.x, g.y, g.dir, 'ghost' ) ) return;
   }
 
-  const d = DIRS[ g.dir ];
-  g.x += d.x * g.speed;
-  g.y += d.y * g.speed;
-
-  // Con velocidades que no son divisores de 1 (0.11, 0.09) el fantasma nunca
-  // volveria a alinearse y no podria decidir en la interseccion: al cruzar la
-  // frontera de la celda se ancla a su centro para mantener el patron actual.
-  if ( d.x !== 0 && Math.abs( g.x - Math.round( g.x ) ) <= g.speed / 2 ) g.x = Math.round( g.x );
-  if ( d.y !== 0 && Math.abs( g.y - Math.round( g.y ) ) <= g.speed / 2 ) g.y = Math.round( g.y );
-
-  wrapTunnel( g, width );
+  advance( game, g );
 }
 
 function resetPositions( game ) {
@@ -228,6 +279,7 @@ function resetPositions( game ) {
     g.y = GHOST_STARTS[ i ].y;
     g.dir = 'up';
     g.released = false;
+    g.penTarget = null;
   } );
 }
 
