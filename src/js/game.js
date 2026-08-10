@@ -12,6 +12,9 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const POWER_SCORE = 50;     // puntos por bolita de poder
+const FRIGHTENED_TIME = 6;     // segundos de aterrado
+const FRIGHTENED_BLINK = 2;    // segundos finales de parpadeo
+const FRIGHTENED_SPEED = 0.07; // velocidad fija de los aterrados
 
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
@@ -28,6 +31,8 @@ function createGame() {
     score: 0,
     lives: 3,
     dotsRemaining: dots,
+    frightenedTimer: 0, // > 0 => modo aterrado activo
+    eatCombo: 0,        // fantasmas comidos en la racha actual
     time: 0,
     grid,
     pacman: {
@@ -43,6 +48,7 @@ function createGame() {
       dir: 'up',
       speed: g.speed,
       kind: g.kind,
+      mode: 'normal', // 'normal' | 'frightened' | 'eaten'
       released: false,
       releaseDelay: g.releaseDelay,
       penTarget: null, // celda-destino dentro de la pen mientras deambula
@@ -109,6 +115,11 @@ function movePacman( game ) {
       grid[ p.y ][ p.x ] = 0;
       game.score += POWER_SCORE;
       game.dotsRemaining--;
+      game.frightenedTimer = FRIGHTENED_TIME;
+      game.eatCombo = 0;
+      game.ghosts.forEach( ( g ) => {
+        if ( g.mode === 'normal' ) g.mode = 'frightened';
+      } );
     }
     // Si no puede seguir, se detiene en la celda.
     if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
@@ -207,6 +218,13 @@ function decideDirection( game, g, target, isAllowed ) {
 }
 
 function decideGhost( game, g ) {
+  let target = ghostTarget( game, g );
+  if ( g.mode === 'frightened' && !insidePen( g ) ) {
+    // Huir: minimizar distancia al punto espejo de Pacman.
+    const p = game.pacman;
+    target = { x: 27 - Math.round( p.x ), y: 30 - Math.round( p.y ) };
+  }
+
   let isAllowed;
   if ( insidePen( g ) ) {
     // Dentro de la pen: solo destinos dentro de ella o la celda sobre la
@@ -219,7 +237,7 @@ function decideGhost( game, g ) {
     // ella (el pen es una isla; siempre queda una opcion no-pen).
     isAllowed = ( x, y ) => !( g.released && insidePenCell( x, y ) );
   }
-  decideDirection( game, g, ghostTarget( game, g ), isAllowed );
+  decideDirection( game, g, target, isAllowed );
 }
 
 // Celda aleatoria dentro del area interior de la pen.
@@ -236,10 +254,11 @@ function advance( game, g ) {
   const grid = game.grid;
   const width = grid[ 0 ].length;
   const d = DIRS[ g.dir ];
-  g.x += d.x * g.speed;
-  g.y += d.y * g.speed;
-  if ( d.x !== 0 && Math.abs( g.x - Math.round( g.x ) ) <= g.speed / 2 ) g.x = Math.round( g.x );
-  if ( d.y !== 0 && Math.abs( g.y - Math.round( g.y ) ) <= g.speed / 2 ) g.y = Math.round( g.y );
+  const speed = g.mode === 'frightened' ? FRIGHTENED_SPEED : g.speed;
+  g.x += d.x * speed;
+  g.y += d.y * speed;
+  if ( d.x !== 0 && Math.abs( g.x - Math.round( g.x ) ) <= speed / 2 ) g.x = Math.round( g.x );
+  if ( d.y !== 0 && Math.abs( g.y - Math.round( g.y ) ) <= speed / 2 ) g.y = Math.round( g.y );
   wrapTunnel( g, width );
 }
 
@@ -312,6 +331,15 @@ function collides( a, b ) {
 
 function update( game ) {
   game.time += 1 / 60;
+  if ( game.frightenedTimer > 0 ) {
+    game.frightenedTimer -= 1 / 60;
+    if ( game.frightenedTimer <= 0 ) {
+      game.frightenedTimer = 0;
+      game.ghosts.forEach( ( g ) => {
+        if ( g.mode === 'frightened' ) g.mode = 'normal';
+      } );
+    }
+  }
   movePacman( game );
   game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 
