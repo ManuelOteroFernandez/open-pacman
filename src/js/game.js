@@ -51,8 +51,10 @@ function createGame() {
       speed: g.speed,
       kind: g.kind,
       mode: 'normal', // 'normal' | 'frightened' | 'eaten'
+      eatenTimer: 0,  // cuenta atras mientras mode === 'eaten'
       released: false,
       releaseDelay: g.releaseDelay,
+      releaseAt: g.releaseDelay, // game.time en que sale de la pen
       penTarget: null, // celda-destino dentro de la pen mientras deambula
     } ) ),
   };
@@ -289,12 +291,29 @@ function wanderInPen( game, g ) {
   advance( game, g );
 }
 
-function moveGhost( game, g ) {
+function moveGhost( game, g, i ) {
   const grid = game.grid;
+
+  // Un fantasma comido no se mueve: cuenta atras hasta reaparecer en la pen.
+  if ( g.mode === 'eaten' ) {
+    g.eatenTimer -= 1 / 60;
+    if ( g.eatenTimer <= 0 ) {
+      g.x = GHOST_STARTS[ i ].x;
+      g.y = GHOST_STARTS[ i ].y;
+      g.dir = 'up';
+      g.mode = 'normal';
+      g.eatenTimer = 0;
+      g.released = false;
+      g.penTarget = null;
+      // La re-salida se cronometra desde la reaparicion.
+      g.releaseAt = game.time + g.releaseDelay;
+    }
+    return;
+  }
 
   // Liberacion escalonada: mientras no se libera, deambula por la pen.
   if ( !g.released ) {
-    if ( game.time >= g.releaseDelay ) g.released = true;
+    if ( game.time >= g.releaseAt ) g.released = true;
     else {
       wanderInPen( game, g );
       return;
@@ -318,11 +337,16 @@ function resetPositions( game ) {
   p.dir = 'left';
   p.nextDir = null;
   game.time = 0;
+  game.frightenedTimer = 0;
+  game.eatCombo = 0;
   game.ghosts.forEach( ( g, i ) => {
     g.x = GHOST_STARTS[ i ].x;
     g.y = GHOST_STARTS[ i ].y;
     g.dir = 'up';
+    g.mode = 'normal';
+    g.eatenTimer = 0;
     g.released = false;
+    g.releaseAt = g.releaseDelay;
     g.penTarget = null;
   } );
 }
@@ -343,7 +367,7 @@ function update( game ) {
     }
   }
   movePacman( game );
-  game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
+  game.ghosts.forEach( ( g, i ) => moveGhost( game, g, i ) );
 
   for ( const g of game.ghosts ) {
     if ( !collides( game.pacman, g ) ) continue;
