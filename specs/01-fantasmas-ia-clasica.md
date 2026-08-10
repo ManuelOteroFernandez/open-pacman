@@ -1,6 +1,6 @@
 # SPEC 01 — Cuatro fantasmas con IA clásica
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** —
 > **Fecha:** 2026-08-10
 > **Objetivo:** Sustituir los 2 fantasmas actuales por 4 con comportamientos clásicos diferenciados (cazador agresivo, emboscador, cambiante y tímido) con liberación escalonada desde la pen.

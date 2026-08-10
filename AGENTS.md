@@ -17,7 +17,7 @@ Pac-Man clone in vanilla JS/HTML/CSS. No build system, no dependencies, no tests
 
 ## Spec-driven workflow
 
-- This directory is **not a git repo**. `/spec-impl` creates/switches branches (`spec-NN-slug`) and calls `git`, which will fail — run `git init` first if branches are wanted.
+- This directory is **a git repo**. `/spec-impl` creates/switches branches (`spec-NN-slug`) and calls `git`, which will fail — run `git init` first if branches are wanted.
 - `specs/` does not exist yet: `/spec` creates `specs/NN-slug.md` plus `specs/.spec-config.yml` (`AutoCreateBranch: true`).
 - Flow: `/spec <feature>` writes a Draft spec → user flips state to Approved/Aprobado → `/spec-impl <NN-slug>` implements step-by-step, pausing for diff review after each step. Never commit automatically.
 
